@@ -1,81 +1,75 @@
-import express from "express";
-import cors from "cors";
+import { createRequire } from "node:module";
+import dns from "node:dns";
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
+const require = createRequire(import.meta.url);
+require("dotenv").config();
+
+const express = require("express");
+const cors = require("cors");
+const mongoose = require("mongoose");
+
 const app = express();
 const PORT = 3001;
 
 app.use(express.json());
 app.use(cors());
 
-const posts = [
-  {
-    id: 1,
-    name: "Alex",
-    content: "Hello, Mini-Twitter!",
-    comments: [{ comment: "Welcome!" }],
-  },
-];
+const Post = mongoose.model("Post", new mongoose.Schema({
+  id: { type: Number, required: true },
+  name: { type: String, required: true, trim: true },
+  content: { type: String, required: true, trim: true },
+  comments: [{ comment: { type: String, required: true, trim: true } }],
+}));
 
-app.get("/posts", (req, res) => {
-  res.json(posts);
+const formatPost = (post) => ({
+  id: post.id,
+  name: post.name,
+  content: post.content,
+  comments: post.comments.map(({ comment }) => ({ comment })),
 });
 
-app.get("/posts/:id", (req, res) => {
-  const post = posts.find((item) => item.id === Number(req.params.id));
-
-  if (!post) {
-    return res.status(404).json({ error: "Post not found" });
-  }
-
-  res.json(post);
+app.get("/posts", async (req, res) => {
+  const posts = await Post.find();
+  res.json(posts.map(formatPost));
 });
 
-app.post("/posts", (req, res) => {
-  const { name, content } = req.body;
-
-  if (typeof name !== "string" || !name.trim() ||
-      typeof content !== "string" || !content.trim()) {
-    return res.status(400).json({ error: "Name and content are required" });
-  }
-
-  const post = {
-    id: posts.length ? Math.max(...posts.map((item) => item.id)) + 1 : 1,
-    name: name.trim(),
-    content: content.trim(),
-    comments: [],
-  };
-
-  posts.push(post);
-  res.status(201).json(post);
+app.get("/posts/:id", async (req, res) => {
+  const post = await Post.findOne({ id: Number(req.params.id) });
+  if (!post) return res.status(404).json({ error: "Post not found" });
+  res.json(formatPost(post));
 });
 
-app.get("/posts/:id/comments", (req, res) => {
-  const post = posts.find((item) => item.id === Number(req.params.id));
+app.post("/posts", async (req, res) => {
+  const lastPost = await Post.findOne().sort({ id: -1 });
+  const nextId = (lastPost?.id ?? 0) + 1;
+  const post = await Post.create({ ...req.body, id: nextId });
+  res.status(201).json(formatPost(post));
+});
 
-  if (!post) {
-    return res.status(404).json({ error: "Post not found" });
-  }
-
+app.get("/posts/:id/comments", async (req, res) => {
+  const post = await Post.findOne({ id: Number(req.params.id) });
+  if (!post) return res.status(404).json({ error: "Post not found" });
   res.json(post.comments);
 });
 
-app.post("/posts/:id/comments", (req, res) => {
-  const post = posts.find((item) => item.id === Number(req.params.id));
+app.post("/posts/:id/comments", async (req, res) => {
+  const post = await Post.findOne({ id: Number(req.params.id) });
+  if (!post) return res.status(404).json({ error: "Post not found" });
 
-  if (!post) {
-    return res.status(404).json({ error: "Post not found" });
-  }
-
-  const { comment } = req.body;
-
-  if (typeof comment !== "string" || !comment.trim()) {
-    return res.status(400).json({ error: "Comment is required" });
-  }
-
-  const newComment = { comment: comment.trim() };
-  post.comments.push(newComment);
-  res.status(201).json(newComment);
+  post.comments.push({ comment: req.body.comment });
+  await post.save();
+  res.status(201).json({ comment: req.body.comment });
 });
 
-app.listen(PORT, () => {
-  console.log(`Mini-Twitter API listening on http://localhost:${PORT}`);
-});
+
+
+mongoose.connect(process.env.MONGODB_URI)
+  .then(() => {
+    console.log("Connected to MongoDB");
+    app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+  })
+  .catch((error) => {
+    console.error("MongoDB connection failed:", error.message);
+    process.exitCode = 1;
+  });

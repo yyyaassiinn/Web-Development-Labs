@@ -1,5 +1,15 @@
 # React + Vite
 
+## Run the app with MongoDB Atlas
+
+1. In MongoDB Atlas, create a free cluster, add a database user, and allow your current IP address under Network Access.
+2. Select **Connect** on the cluster, choose the Node.js driver, and copy the connection string.
+3. Copy `.env.example` to `.env` and replace `MONGODB_URI` with the connection string. Replace its username/password placeholders, and use `mini_twitter` as the database name. Keep `.env` private; it is ignored by git.
+4. Install dependencies with `npm install`.
+5. In one terminal run `npm run backend`; in another run `npm run dev`.
+
+The API connects to Atlas before listening on port 3001. Posts and their comments are stored in the `posts` collection.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
